@@ -1,0 +1,29 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Build Debug",
+      "type": "shell",
+      "command": "cmake --build --preset Debug",
+      "options": { "cwd": "${workspaceFolder}/firmware" },
+      "group": "build",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Build Release",
+      "type": "shell",
+      "command": "cmake --build --preset Release",
+      "options": { "cwd": "${workspaceFolder}/firmware" },
+      "group": { "kind": "build", "isDefault": true },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "Flash Release",
+      "type": "shell",
+      "command": "STM32_Programmer_CLI -c port=SWD -w build/Release/RoomAcoustics.elf -v -rst",
+      "options": { "cwd": "${workspaceFolder}/firmware" },
+      "dependsOn": "Build Release",
+      "problemMatcher": []
+    }
+  ]
+}

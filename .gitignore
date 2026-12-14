@@ -1,0 +1,27 @@
+# Build output
+build/
+firmware/build/
+host/build/
+*.elf
+*.bin
+*.hex
+*.map
+*.o
+*.obj
+
+# Editors / tools
+.cache/
+compile_commands.json
+.vs/
+# CubeMX scratch / backup files
+*_save
+MXTmpFiles/
+
+# Python
+__pycache__/
+.venv/
+*.pyc
+
+# Large media (keep the final video out of git)
+docs/video/*.mp4
+docs/video/*.mov

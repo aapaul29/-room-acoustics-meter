@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "stlinkgdbtarget",
+      "request": "launch",
+      "name": "Debug build (-O0, for stepping)",
+      "cwd": "${workspaceFolder}/firmware",
+      "preLaunchTask": "Build Debug",
+      "runEntry": "main",
+      "imagesAndSymbols": [
+        { "imageFileName": "${workspaceFolder}/firmware/build/Debug/RoomAcoustics.elf" }
+      ]
+    },
+    {
+      "type": "stlinkgdbtarget",
+      "request": "launch",
+      "name": "Release build (-O2, for profiling)",
+      "cwd": "${workspaceFolder}/firmware",
+      "preLaunchTask": "Build Release",
+      "runEntry": "main",
+      "imagesAndSymbols": [
+        { "imageFileName": "${workspaceFolder}/firmware/build/Release/RoomAcoustics.elf" }
+      ]
+    }
+  ]
+}
