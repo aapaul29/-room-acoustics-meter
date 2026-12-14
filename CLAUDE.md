@@ -95,6 +95,21 @@ no board was connected during Phase 0.
 - Library clap (quiet, ~1 m): direct sound drops 20 dB in 20 ms, reverberant tail only ~10 dB above
   noise -> RT60 meaningless. Real recordings need a loud clap 2–3 m from the board.
 
+## Phase 3 (done, 14 Dec)
+
+- `core/`: `rt60.h` API, `ilog2_db.c` (Q8 dB, CLZ + 17-entry LUT + interpolation, max err 0.004 dB),
+  `rt60_simple.c` (alg 1, integer), `stft_bands.c` (CMSIS rfft 256, `arm_rfft_fast_init_256_f32`),
+  `schroeder.c`, `linfit.c`, internal `rt60_internal.h`. Big buffers static (board stack is 1 KB).
+- Host build (MSYS2 gcc at `C:\msys64\ucrt64\bin`; put it on PATH only for the build, its Python
+  shadows the real one): `cmake -S host -B host/build -G Ninja -DCMAKE_C_COMPILER=gcc`,
+  `cmake --build host/build`, `ctest --test-dir host/build --output-on-failure`. Host CMSIS-DSP uses
+  single source files (bundle files fail to link with MinGW) and `__GNUC_PYTHON__`.
+- `tools/make_expected.py` -> `host/tests/expected.csv`; re-run after new recordings. C vs Python:
+  alg 1 max 0.28 %, alg 2 < 0.01 %.
+- Firmware links `core/` and runs both algorithms after each capture with DWT timing (done early from
+  Phase 4). First numbers (80 MHz, -O2): alg 1 278,804 cycles (3.5 ms); alg 2 STFT 4,869,208 +
+  Schroeder/fit 300,118 = 5,169,326 (65 ms). Flash 42 KB, RAM 65 KB.
+
 ## Conventions
 
 - Generated code (`Core/`, `Drivers/`, `cmake/`) only gets short calls inside `USER CODE` blocks;

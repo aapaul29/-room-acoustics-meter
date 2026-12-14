@@ -7,17 +7,18 @@
  *   f  capture 1.5 s right away (no trigger), for a noise recording
  *   d  dump the last capture: "DUMP <fs> <n> <sum>\r\n", n int16 LE, "\r\nEND\r\n"
  *   h  help
+ * After each capture both RT60 algorithms run, timed with the DWT counter.
  * tools/uart_capture.py drives these and saves a WAV.
  */
 #include "app.h"
 
 #include <stdio.h>
 
-#include "arm_math.h"
 #include "config.h"
 #include "main.h"
 #include "mic.h"
 #include "profile.h"
+#include "rt60.h"
 
 extern DFSDM_Channel_HandleTypeDef hdfsdm1_channel3;
 extern DFSDM_Filter_HandleTypeDef hdfsdm1_filter0;
@@ -57,6 +58,60 @@ static void print_capture(void) {
   printf(" dB (10 ms blocks)\r\n");
 }
 
+static void print_rt(const char *name, int32_t ms, bool ok) {
+  printf(" %s%s", name, name[0] ? ":" : "");
+  if (ms < 0) {
+    printf(" - %s", ok ? "" : "?");
+  } else {
+    printf("%ld.%02ld%s", (long)(ms / 1000), (long)(ms % 1000 / 10),
+           ok ? "" : "?");
+  }
+}
+
+/* Run both algorithms on the capture and print results and cycle counts. */
+static void process(void) {
+  const int16_t *x = mic_buffer();
+  rt60_simple_t s;
+  rt60_bands_t b;
+  uint32_t c1, c2a, c2b;
+  {
+    PROF_START();
+    rt60_simple(x, CAPTURE_SAMPLES, &s);
+    c1 = PROF_STOP();
+  }
+  {
+    PROF_START();
+    rt60_stft_bands(x, CAPTURE_SAMPLES);
+    c2a = PROF_STOP();
+  }
+  {
+    PROF_START();
+    for (uint32_t k = 0; k < RT60_NBANDS; k++) {
+      rt60_schroeder_band(k, &b.band[k]);
+    }
+    c2b = PROF_STOP();
+  }
+
+  printf("alg1: RT60");
+  print_rt("", s.rt60_ms, true);
+  printf(" s (%s, range %ld dB)\r\n", rt60_method_name(s.method),
+         (long)(s.range_q8 / 256));
+  printf("alg2:");
+  for (uint32_t k = 0; k < RT60_NBANDS; k++) {
+    const rt60_band_t *r = &b.band[k];
+    print_rt(rt60_band_names[k],
+             r->rt60_s < 0.0f ? -1 : (int32_t)(r->rt60_s * 1000.0f + 0.5f),
+             r->ok);
+  }
+  printf("  (? = low confidence)\r\n");
+  uint32_t mhz = HAL_RCC_GetSysClockFreq() / 1000000u;
+  printf("cycles: alg1 %lu (%lu us), alg2 stft %lu + schroeder %lu = %lu (%lu us)"
+         " @ %lu MHz\r\n",
+         (unsigned long)c1, (unsigned long)(c1 / mhz), (unsigned long)c2a,
+         (unsigned long)c2b, (unsigned long)(c2a + c2b),
+         (unsigned long)((c2a + c2b) / mhz), (unsigned long)mhz);
+}
+
 static void dump(void) {
   if (mic_state() != MIC_READY) {
     printf("no capture to dump\r\n");
@@ -91,11 +146,6 @@ void app_init(void) {
   if (fs != FS_HZ) {
     printf("WARNING: sample rate mismatch\r\n");
   }
-
-  /* CMSIS-DSP link check: 256-point real FFT init (used by algorithm 2). */
-  static arm_rfft_fast_instance_f32 rfft;
-  arm_status st = arm_rfft_fast_init_f32(&rfft, 256);
-  printf("CMSIS-DSP rfft init: %s\r\n", st == ARM_MATH_SUCCESS ? "ok" : "FAIL");
   print_help();
 }
 
@@ -119,6 +169,7 @@ void app_loop(void) {
       printf("trigger\r\n");
     } else if (s == MIC_READY) {
       print_capture();
+      process();
     } else if (s == MIC_IDLE && prev == MIC_LISTEN) {
       printf("timeout: no clap in 10 s\r\n");
     }

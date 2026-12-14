@@ -58,6 +58,8 @@ def read_dump(ser):
                 line = read_line(ser, deadline)
                 if line.startswith("DUMP"):
                     break
+                if line:  # RT60 results and cycle counts printed after the capture
+                    print("board:", line)
                 if line.startswith("no capture"):
                     sys.exit("board has no capture to dump")
             break

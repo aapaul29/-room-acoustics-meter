@@ -48,6 +48,12 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/src/app.c
     App/src/mic.c
+    # portable RT60 core (also built on the PC in host/)
+    ../core/src/ilog2_db.c
+    ../core/src/rt60_simple.c
+    ../core/src/stft_bands.c
+    ../core/src/schroeder.c
+    ../core/src/linfit.c
 
 )
 
@@ -62,6 +68,7 @@ target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-O2>)
 target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user defined include paths
     App/inc
+    ../core/inc
 )
 
 # Add project symbols (macros)
