@@ -82,6 +82,19 @@ no board was connected during Phase 0.
   drift/DC wander: a 100 Hz high-pass adds ~8 dB of decay range (24.8 -> 33.0 dB).
   **Algorithm 1 needs a DC/high-pass step too** (algorithm 2's bands start at 250 Hz anyway).
 
+## Phase 2 (reference done, real-room check pending)
+
+- `tools/synth_decay.py` -> `data/synthetic/*.wav` + `manifest.csv` (uniform RT60 0.3–2.5 s at SNR
+  45/60, one with LF drift, two with per-band RT60). `tools/reference_rt60.py` = float64 spec of both
+  algorithms (exact steps in its docstring; the C core must follow it). `--check` compares broadband
+  with the manifest; `--plot` saves envelope + Schroeder curves.
+- Single decays scatter per band as ISO 3382-2 predicts (sd ~0.88 T sqrt(2.52/(B T)), ~19 % at
+  250 Hz / 0.3 s), so per-band accuracy is checked as bias over 20 decays: `tools/validate_synthetic.py`
+  -> `data/measurements/synthetic_validation.csv`. Result: all biases < 3 %; alg 2 broadband sd
+  ~1.2 % vs alg 1 ~2 % (report argument: alg 2 tighter).
+- Library clap (quiet, ~1 m): direct sound drops 20 dB in 20 ms, reverberant tail only ~10 dB above
+  noise -> RT60 meaningless. Real recordings need a loud clap 2–3 m from the board.
+
 ## Conventions
 
 - Generated code (`Core/`, `Drivers/`, `cmake/`) only gets short calls inside `USER CODE` blocks;
