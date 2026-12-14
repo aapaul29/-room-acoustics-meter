@@ -48,12 +48,14 @@ target_sources(${CMAKE_PROJECT_NAME} PRIVATE
     # Add user sources here
     App/src/app.c
     App/src/mic.c
+    App/src/display.c
     # portable RT60 core (also built on the PC in host/)
     ../core/src/ilog2_db.c
     ../core/src/rt60_simple.c
     ../core/src/stft_bands.c
     ../core/src/schroeder.c
     ../core/src/linfit.c
+    ../core/src/rating.c
 
 )
 

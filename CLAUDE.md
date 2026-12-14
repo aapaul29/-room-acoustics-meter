@@ -110,6 +110,18 @@ no board was connected during Phase 0.
   Phase 4). First numbers (80 MHz, -O2): alg 1 278,804 cycles (3.5 ms); alg 2 STFT 4,869,208 +
   Schroeder/fit 300,118 = 5,169,326 (65 ms). Flash 42 KB, RAM 65 KB.
 
+## Phase 4 (display + buttons, 14 Dec, needs a visual check)
+
+- LED "matrix" is 4 columns x 3 rows red/green (bit x + 4*y, y = 0 assumed top; red+green = amber).
+  Frame: 24 bits red then green over SPI2, latch on MATRIX_RCK (from LAB00 test_matrix / LAB09 golf).
+- `core/rating.c` (host test `test_rating`): classes dry < 0.3 s, good < 0.6, lively < 1.0, echoey;
+  broadband RT60 = alg 2 bb if ok, else alg 1. Bar view = one LED per 0.1 s filled from bottom left,
+  colour green good / amber dry+lively / red echoey; band view = columns 500/1k/2k/4k, height 1-3,
+  low-confidence bands blink, no result = blinking red bottom pixel/row. `RATING_FLIP_Y` if upside down.
+- `App/display.c`: non-blocking, listen animation (amber dot round the edge), 3 s red blink on
+  timeout, result held 60 s then off. BTN_UP (EXTI, 250 ms debounce) starts a measurement,
+  BTN_DOWN (polled) or UART `v` switches bar/band view. UART prints a `rating:` line.
+
 ## Conventions
 
 - Generated code (`Core/`, `Drivers/`, `cmake/`) only gets short calls inside `USER CODE` blocks;

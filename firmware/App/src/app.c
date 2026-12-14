@@ -2,30 +2,60 @@
  * @file app.c
  * @brief Application main loop.
  *
- * Phase 1 (mic bring-up): UART commands
+ * Start a measurement with BTN_UP (PC13, EXTI) or over UART:
  *   r  listen, capture 1.5 s when a clap is detected
  *   f  capture 1.5 s right away (no trigger), for a noise recording
  *   d  dump the last capture: "DUMP <fs> <n> <sum>\r\n", n int16 LE, "\r\nEND\r\n"
+ *   v  switch the matrix between bar and band view (also BTN_DOWN)
  *   h  help
- * After each capture both RT60 algorithms run, timed with the DWT counter.
- * tools/uart_capture.py drives these and saves a WAV.
+ * After each capture both RT60 algorithms run, timed with the DWT counter;
+ * the rating goes to the LED matrix. tools/uart_capture.py saves a WAV.
  */
 #include "app.h"
 
 #include <stdio.h>
 
 #include "config.h"
+#include "display.h"
 #include "main.h"
 #include "mic.h"
 #include "profile.h"
+#include "rating.h"
 #include "rt60.h"
 
 extern DFSDM_Channel_HandleTypeDef hdfsdm1_channel3;
 extern DFSDM_Filter_HandleTypeDef hdfsdm1_filter0;
 extern UART_HandleTypeDef huart2;
 
+#define DEBOUNCE_MS 250u
+
+static volatile bool btn_up_flag; /* set by the PC13 EXTI interrupt */
+
 static void print_help(void) {
-  printf("commands: r = record on clap, f = record now, d = dump, h = help\r\n");
+  printf("commands: r = record on clap (or BTN_UP), f = record now, d = dump,"
+         " v = bar/band view (or BTN_DOWN), h = help\r\n");
+}
+
+/* EXTI callback from HAL_GPIO_EXTI_IRQHandler (stm32l4xx_it.c). */
+void HAL_GPIO_EXTI_Callback(uint16_t pin) {
+  static uint32_t last;
+  if (pin == BTN_UP_Pin && HAL_GetTick() - last >= DEBOUNCE_MS) {
+    last = HAL_GetTick();
+    btn_up_flag = true;
+  }
+}
+
+/* BTN_DOWN is polled: true once per press (active low). */
+static bool btn_down_pressed(void) {
+  static bool was_down;
+  static uint32_t last;
+  bool down = HAL_GPIO_ReadPin(BTN_DOWN_GPIO_Port, BTN_DOWN_Pin) == GPIO_PIN_RESET;
+  bool pressed = down && !was_down && HAL_GetTick() - last >= DEBOUNCE_MS;
+  if (down != was_down) {
+    last = HAL_GetTick();
+    was_down = down;
+  }
+  return pressed;
 }
 
 /* Non-blocking read of one received byte, -1 if none. */
@@ -110,6 +140,27 @@ static void process(void) {
          (unsigned long)c1, (unsigned long)(c1 / mhz), (unsigned long)c2a,
          (unsigned long)c2b, (unsigned long)(c2a + c2b),
          (unsigned long)((c2a + c2b) / mhz), (unsigned long)mhz);
+
+  rating_src_t src;
+  int32_t ms = rating_pick_ms(&s, &b, &src);
+  printf("rating: %s", rating_name(rating_class(ms)));
+  if (ms >= 0) {
+    print_rt(" RT60", ms, true);
+    printf(" s from %s", src == RATING_SRC_ALG2 ? "alg2" : "alg1");
+  }
+  printf("\r\n");
+  rating_frame_t bar = rating_bar(ms);
+  rating_frame_t bands = rating_bands(&b);
+  display_result(&bar, &bands);
+}
+
+static void start_measurement(bool force) {
+  if (mic_start(force)) {
+    printf(force ? "recording\r\n" : "listening, clap now\r\n");
+    display_listen();
+  } else {
+    printf("busy\r\n");
+  }
 }
 
 static void dump(void) {
@@ -131,6 +182,7 @@ static void dump(void) {
 void app_init(void) {
   setvbuf(stdout, NULL, _IONBF, 0); /* printf goes out at once */
   PROF_INIT();
+  display_init();
 
   uint32_t sysclk = HAL_RCC_GetSysClockFreq();
   uint32_t div = hdfsdm1_channel3.Init.OutputClock.Divider;
@@ -172,19 +224,30 @@ void app_loop(void) {
       process();
     } else if (s == MIC_IDLE && prev == MIC_LISTEN) {
       printf("timeout: no clap in 10 s\r\n");
+      display_error();
     }
     prev = s;
+  }
+
+  display_tick();
+
+  if (btn_up_flag) {
+    btn_up_flag = false;
+    start_measurement(false);
+  }
+  if (btn_down_pressed()) {
+    display_toggle_view();
   }
 
   int c = uart_getc();
   switch (c) {
   case 'r':
   case 'f':
-    if (mic_start(c == 'f')) {
-      printf(c == 'r' ? "listening, clap now\r\n" : "recording\r\n");
-    } else {
-      printf("busy\r\n");
-    }
+    start_measurement(c == 'f');
+    break;
+  case 'v':
+    printf("view: %s\r\n",
+           display_toggle_view() == DISPLAY_VIEW_BAR ? "bar" : "bands");
     break;
   case 'd':
     dump();
