@@ -20,7 +20,7 @@
     {
       "label": "Flash Release",
       "type": "shell",
-      "command": "STM32_Programmer_CLI -c port=SWD -w build/Release/RoomAcoustics.elf -v -rst",
+      "command": "STM32_Programmer_CLI -c port=SWD mode=UR -w build/Release/RoomAcoustics.elf -v -rst",
       "options": { "cwd": "${workspaceFolder}/firmware" },
       "dependsOn": "Build Release",
       "problemMatcher": []

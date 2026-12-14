@@ -163,6 +163,9 @@ def main():
                  "Is the VS Code Serial Monitor (or another terminal) still connected? Stop it first.")
     with ser:
         time.sleep(0.3)  # ST-LINK VCP settles after the port opens
+        # The board may be in Stop 2: the first byte only wakes it (and is lost).
+        ser.write(b"\n")
+        time.sleep(0.2)
         ser.reset_input_buffer()
         if a.mode != "d":
             print("clap now!" if a.mode == "r" else "recording...")

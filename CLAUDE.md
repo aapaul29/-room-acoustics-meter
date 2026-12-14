@@ -122,6 +122,18 @@ no board was connected during Phase 0.
   timeout, result held 60 s then off. BTN_UP (EXTI, 250 ms debounce) starts a measurement,
   BTN_DOWN (polled) or UART `v` switches bar/band view. UART prints a `rating:` line.
 
+## Phase 5 (low power, 14 Dec)
+
+- `App/power.c`: main loop ends in `power_idle(idle)`. Awake = Sleep (WFI, wakes on SysTick/DMA);
+  idle (mic IDLE/READY, display off) and no UART byte for 30 s -> Stop 2. Wake-ups: BTN_UP (PC13
+  EXTI), RTC wake-up every 5 s (10 ms LED_1 flash, back to Stop 2; timer started in `power_init`),
+  UART RX via EXTI3 on PA3 (unmasked only in Stop 2; the waking byte is lost, so hosts send `\n`
+  first, `uart_capture.py` does). After wake: `SystemClock_Config()` + `HAL_ResumeTick()`;
+  `uwTick` is advanced by the Stop 2 time read from the RTC. UART `p` prints awake/stop ms + wake counts.
+- Verified: Stop 2 after 30 s, RTC and UART wakes, fs 15999.5 Hz and same cycle counts after wake.
+- Flash with `mode=UR` (connect under reset): SWD cannot attach while the chip is in Stop 2.
+- To do: current measurements on JP6 (run 80 MHz, Sleep listening, Stop 2) for the energy estimate.
+
 ## Conventions
 
 - Generated code (`Core/`, `Drivers/`, `cmake/`) only gets short calls inside `USER CODE` blocks;
@@ -143,7 +155,7 @@ STM32_Programmer_CLI all on PATH).
 cd firmware
 cmake --preset Release
 cmake --build --preset Release
-STM32_Programmer_CLI -c port=SWD -w build/Release/RoomAcoustics.elf -v -rst
+STM32_Programmer_CLI -c port=SWD mode=UR -w build/Release/RoomAcoustics.elf -v -rst
 ```
 
 UART: ST-LINK virtual COM port, 230400 8N1.

@@ -8,6 +8,7 @@
 #ifndef DISPLAY_H_
 #define DISPLAY_H_
 
+#include <stdbool.h>
 #include <stdint.h>
 
 #include "rating.h"
@@ -25,6 +26,8 @@ void display_result(const rating_frame_t *bar, const rating_frame_t *bands);
 /** Switch between bar and band view (result only). Returns the new view. */
 display_view_t display_toggle_view(void);
 void display_tick(void);
+/** True while something is shown (the MCU must stay awake for it). */
+bool display_active(void);
 
 #define DISPLAY_HOLD_MS 60000u
 

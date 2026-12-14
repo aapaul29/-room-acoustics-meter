@@ -59,6 +59,7 @@ void display_init(void) {
 }
 
 void display_off(void) { start(MODE_OFF); }
+bool display_active(void) { return mode != MODE_OFF; }
 void display_listen(void) { start(MODE_LISTEN); }
 void display_error(void) { start(MODE_ERROR); }
 

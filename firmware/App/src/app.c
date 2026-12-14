@@ -19,6 +19,7 @@
 #include "display.h"
 #include "main.h"
 #include "mic.h"
+#include "power.h"
 #include "profile.h"
 #include "rating.h"
 #include "rt60.h"
@@ -33,7 +34,7 @@ static volatile bool btn_up_flag; /* set by the PC13 EXTI interrupt */
 
 static void print_help(void) {
   printf("commands: r = record on clap (or BTN_UP), f = record now, d = dump,"
-         " v = bar/band view (or BTN_DOWN), h = help\r\n");
+         " v = bar/band view (or BTN_DOWN), p = power stats, h = help\r\n");
 }
 
 /* EXTI callback from HAL_GPIO_EXTI_IRQHandler (stm32l4xx_it.c). */
@@ -64,6 +65,7 @@ static int uart_getc(void) {
     __HAL_UART_CLEAR_FLAG(&huart2, UART_CLEAR_OREF);
   }
   if (__HAL_UART_GET_FLAG(&huart2, UART_FLAG_RXNE)) {
+    power_activity();
     return (int)(huart2.Instance->RDR & 0xFFu);
   }
   return -1;
@@ -163,6 +165,19 @@ static void start_measurement(bool force) {
   }
 }
 
+static void print_power(void) {
+  power_stats_t p;
+  power_get_stats(&p);
+  uint32_t total = p.awake_ms + p.stop_ms;
+  printf("power: awake %lu ms, stop2 %lu ms (%lu.%lu %% of %lu s),"
+         " wakes rtc %lu button %lu uart %lu\r\n",
+         (unsigned long)p.awake_ms, (unsigned long)p.stop_ms,
+         (unsigned long)(total ? (uint64_t)p.stop_ms * 1000u / total / 10u : 0u),
+         (unsigned long)(total ? (uint64_t)p.stop_ms * 1000u / total % 10u : 0u),
+         (unsigned long)(total / 1000u), (unsigned long)p.wakes_rtc,
+         (unsigned long)p.wakes_button, (unsigned long)p.wakes_uart);
+}
+
 static void dump(void) {
   if (mic_state() != MIC_READY) {
     printf("no capture to dump\r\n");
@@ -183,6 +198,7 @@ void app_init(void) {
   setvbuf(stdout, NULL, _IONBF, 0); /* printf goes out at once */
   PROF_INIT();
   display_init();
+  power_init();
 
   uint32_t sysclk = HAL_RCC_GetSysClockFreq();
   uint32_t div = hdfsdm1_channel3.Init.OutputClock.Divider;
@@ -252,10 +268,21 @@ void app_loop(void) {
   case 'd':
     dump();
     break;
+  case 'p':
+    print_power();
+    break;
   case 'h':
     print_help();
     break;
   default:
     break;
+  }
+
+  /* Sleep until the next interrupt; Stop 2 if nothing is going on. */
+  mic_state_t ms = mic_state();
+  bool idle = (ms == MIC_IDLE || ms == MIC_READY) && !display_active() &&
+              !btn_up_flag;
+  if (power_idle(idle) != POWER_WAKE_NONE) {
+    last_toggle = HAL_GetTick(); /* restart the awake blink after a wake */
   }
 }
